@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrofGram: значки</title>
+<title>GrofGram: панель</title>
 <style>
 body{margin:0;padding:16px;font:16px system-ui,sans-serif;background:#15121f;color:#fff}
 main{max-width:440px;margin:auto}
 h1{font-size:22px;color:#a98bff}
-input,button{box-sizing:border-box;width:100%;padding:13px;margin:5px 0;border-radius:12px;border:0;font-size:16px}
-input{background:#272236;color:#fff}
+input,button,select,textarea{box-sizing:border-box;width:100%;padding:13px;margin:5px 0;border-radius:12px;border:0;font-size:16px}
+input,select,textarea{background:#272236;color:#fff}
+textarea{min-height:150px;font:14px monospace}
+h2{font-size:18px;color:#a98bff;margin-top:28px}
 button{background:#7b4dff;color:#fff;font-weight:600}
 button:disabled{opacity:.5}
 li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#201c2e;border-radius:12px;padding:8px 12px;margin:6px 0;word-break:break-all}
@@ -21,74 +23,101 @@ p{color:#aaa5bb;font-size:14px}
 </head>
 <body>
 <main>
-<h1>Значки GrofGram</h1>
-<p>Токен GitHub хранится только в этом браузере. Никому его не отправляй. Список значков виден всем.</p>
+<h1>Панель GrofGram</h1>
+<p>Токен GitHub хранится только в этом браузере. Никому его не отправляй. Списки значков и плагинов видны всем.</p>
 <input id="token" type="password" placeholder="Токен GitHub" autocomplete="off">
 <button id="login">Войти</button>
 <div id="panel" hidden>
+<h2>Значки</h2>
 <input id="id" placeholder="ID пользователя или канала" autocomplete="off">
 <input id="note" placeholder="Заметка: кто это (видна всем)" autocomplete="off">
+<select id="type" aria-label="Роль">
+<option value="grof">Команда GrofGram</option>
+<option value="designer">Дизайнер</option>
+<option value="tiktoker">ТикТокер</option>
+<option value="supporter">Саппортер</option>
+</select>
 <button id="add">Выдать значок</button>
 <ul id="list"></ul>
+<h2>Каталог плагинов</h2>
+<textarea id="plugin" placeholder='Текст плагина: {"name": "Мой плагин", "words": {"спс": "спасибо"}}' aria-label="Текст плагина"></textarea>
+<button id="publish">Добавить в каталог</button>
+<ul id="plugins"></ul>
 <button id="logout">Выйти и забыть токен</button>
 </div>
 <p id="status" role="status"></p>
 </main>
 <script>
-const API = 'https://api.github.com/repos/milan76olga2013-crypto/grofgram-data/contents/badges.json';
+const REPO = 'https://api.github.com/repos/milan76olga2013-crypto/grofgram-data';
+const NAMES = {grof: 'Команда', designer: 'Дизайнер', tiktoker: 'ТикТокер', supporter: 'Саппортер'};
 const $ = id => document.getElementById(id);
 const say = text => $('status').textContent = text;
 const store = {
   get(){ try { return localStorage.getItem('grof_token') || ''; } catch (e) { return ''; } },
   set(v){ try { v ? localStorage.setItem('grof_token', v) : localStorage.removeItem('grof_token'); } catch (e) {} }
 };
-let token = '', data = {badges: [], notes: {}}, sha = null;
+let token = '', badges = {badges: [], types: {}, notes: {}}, plugins = [];
 
-async function api(options = {}) {
-  return fetch(API, {...options, cache: 'no-store', headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json'}});
+function api(path, options = {}) {
+  return fetch(REPO + path, {...options, cache: 'no-store', headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json'}});
 }
 const decode = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), c => c.charCodeAt(0)));
-const encode = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const encode = s => { let out = ''; for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b); return btoa(out); };
 
-async function load() {
-  const r = await api();
+async function read(name) {
+  const r = await api('/contents/' + name);
   if (r.status === 404) {
-    const repo = await fetch(API.replace('/contents/badges.json', ''), {headers: {Authorization: 'Bearer ' + token}});
-    if (!repo.ok) throw new Error('Не вижу репозиторий grofgram-data. Проверь токен.');
-    data = {badges: [], notes: {}}; sha = null; return;
+    if (!(await api('')).ok) throw new Error('Не вижу репозиторий grofgram-data. Проверь токен.');
+    return {json: {}, sha: null};
   }
   if (!r.ok) throw new Error(r.status === 401 ? 'Неверный токен' : 'Ошибка GitHub ' + r.status);
   const file = await r.json();
-  const parsed = JSON.parse(decode(file.content));
-  data = {badges: parsed.badges || [], notes: parsed.notes || {}}; sha = file.sha;
+  return {json: JSON.parse(decode(file.content)), sha: file.sha};
 }
 
-async function save(change, done) {
+const asBadges = j => ({badges: j.badges || [], types: j.types || {}, notes: j.notes || {}});
+
+async function load() {
+  badges = asBadges((await read('badges.json')).json);
+  plugins = (await read('plugins.json')).json.plugins || [];
+}
+
+async function save(name, change, done) {
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   say('Сохраняю...');
+  let ok = false;
   try {
-    await load();
-    change();
-    const body = {message: 'Значки GrofGram', content: encode(JSON.stringify(data, null, 2))};
-    if (sha) body.sha = sha;
-    const r = await api({method: 'PUT', body: JSON.stringify(body)});
+    const file = await read(name);
+    const data = name === 'badges.json' ? asBadges(file.json) : {plugins: file.json.plugins || []};
+    change(data);
+    const body = {message: 'GrofGram: ' + name, content: encode(JSON.stringify(data, null, 2))};
+    if (file.sha) body.sha = file.sha;
+    const r = await api('/contents/' + name, {method: 'PUT', body: JSON.stringify(body)});
     if (!r.ok) throw new Error(r.status === 403 || r.status === 404 ? 'У токена нет права записи (Contents: Read and write)' : 'Ошибка GitHub ' + r.status);
-    sha = (await r.json()).content.sha;
+    if (name === 'badges.json') badges = data; else plugins = data.plugins;
     say(done);
+    ok = true;
   } catch (e) { say(e.message); }
   render();
   document.querySelectorAll('button').forEach(b => b.disabled = false);
+  return ok;
+}
+
+function item(text, label, action) {
+  const li = document.createElement('li'), span = document.createElement('span'), del = document.createElement('button');
+  span.textContent = text;
+  del.textContent = label;
+  del.onclick = action;
+  li.append(span, del);
+  return li;
 }
 
 function render() {
-  $('list').replaceChildren(...data.badges.map(id => {
-    const li = document.createElement('li'), span = document.createElement('span'), del = document.createElement('button');
-    span.textContent = id + (data.notes[id] ? ' · ' + data.notes[id] : '');
-    del.textContent = 'Забрать';
-    del.onclick = () => save(() => { data.badges = data.badges.filter(x => x !== id); delete data.notes[id]; }, 'Значок снят');
-    li.append(span, del);
-    return li;
-  }));
+  $('list').replaceChildren(...badges.badges.map(id => item(
+    id + ' · ' + (NAMES[badges.types[id]] || NAMES.grof) + (badges.notes[id] ? ' · ' + badges.notes[id] : ''), 'Забрать',
+    () => save('badges.json', d => { d.badges = d.badges.filter(x => x !== id); delete d.types[id]; delete d.notes[id]; }, 'Значок снят'))));
+  $('plugins').replaceChildren(...plugins.map(p => item(p.name, 'Удалить',
+    () => save('plugins.json', d => { d.plugins = d.plugins.filter(x => x.name !== p.name); }, 'Плагин убран из каталога'))));
 }
 
 function parseId(text) {
@@ -115,11 +144,20 @@ $('logout').onclick = () => { store.set(''); location.reload(); };
 $('add').onclick = () => {
   const id = parseId($('id').value), note = $('note').value.trim();
   if (id === null) return say('ID состоит только из цифр (у каналов с минусом)');
-  save(() => {
-    if (!data.badges.includes(id)) data.badges.push(id);
-    if (note) data.notes[id] = note;
-  }, 'Значок выдан. В приложении появится в течение 10-15 минут.');
-  $('id').value = $('note').value = '';
+  const type = $('type').value;
+  save('badges.json', d => {
+    if (!d.badges.includes(id)) d.badges.push(id);
+    d.types[id] = type;
+    if (note) d.notes[id] = note;
+  }, 'Значок выдан. В приложении появится в течение 10-15 минут.').then(ok => { if (ok) $('id').value = $('note').value = ''; });
+};
+$('publish').onclick = () => {
+  const text = $('plugin').value.trim();
+  let p;
+  try { p = JSON.parse(text); } catch (e) { return say('Это не похоже на плагин: проверь кавычки и запятые'); }
+  if (!p || typeof p.name !== 'string' || !p.name) return say('У плагина должно быть поле "name"');
+  if (text.length > 10000) return say('Плагин слишком большой (больше 10 000 символов)');
+  save('plugins.json', d => { d.plugins = d.plugins.filter(x => x.name !== p.name); d.plugins.push(p); }, 'Плагин добавлен в каталог').then(ok => { if (ok) $('plugin').value = ''; });
 };
 if (store.get()) login();
 </script>
