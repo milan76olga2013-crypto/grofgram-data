@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GrofGram: значки</title>
+<style>
+body{margin:0;padding:16px;font:16px system-ui,sans-serif;background:#15121f;color:#fff}
+main{max-width:440px;margin:auto}
+h1{font-size:22px;color:#a98bff}
+input,button{box-sizing:border-box;width:100%;padding:13px;margin:5px 0;border-radius:12px;border:0;font-size:16px}
+input{background:#272236;color:#fff}
+button{background:#7b4dff;color:#fff;font-weight:600}
+button:disabled{opacity:.5}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#201c2e;border-radius:12px;padding:8px 12px;margin:6px 0;word-break:break-all}
+li button{width:auto;padding:8px 12px;background:#4a2536}
+ul{list-style:none;padding:0}
+p{color:#aaa5bb;font-size:14px}
+#status{color:#fff;min-height:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Значки GrofGram</h1>
+<p>Токен GitHub хранится только в этом браузере. Никому его не отправляй. Список значков виден всем.</p>
+<input id="token" type="password" placeholder="Токен GitHub" autocomplete="off">
+<button id="login">Войти</button>
+<div id="panel" hidden>
+<input id="id" placeholder="ID пользователя или канала" autocomplete="off">
+<input id="note" placeholder="Заметка: кто это (видна всем)" autocomplete="off">
+<button id="add">Выдать значок</button>
+<ul id="list"></ul>
+<button id="logout">Выйти и забыть токен</button>
+</div>
+<p id="status" role="status"></p>
+</main>
+<script>
+const API = 'https://api.github.com/repos/milan76olga2013-crypto/grofgram-data/contents/badges.json';
+const $ = id => document.getElementById(id);
+const say = text => $('status').textContent = text;
+const store = {
+  get(){ try { return localStorage.getItem('grof_token') || ''; } catch (e) { return ''; } },
+  set(v){ try { v ? localStorage.setItem('grof_token', v) : localStorage.removeItem('grof_token'); } catch (e) {} }
+};
+let token = '', data = {badges: [], notes: {}}, sha = null;
+
+async function api(options = {}) {
+  return fetch(API, {...options, cache: 'no-store', headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json'}});
+}
+const decode = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const encode = s => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+
+async function load() {
+  const r = await api();
+  if (r.status === 404) {
+    const repo = await fetch(API.replace('/contents/badges.json', ''), {headers: {Authorization: 'Bearer ' + token}});
+    if (!repo.ok) throw new Error('Не вижу репозиторий grofgram-data. Проверь токен.');
+    data = {badges: [], notes: {}}; sha = null; return;
+  }
+  if (!r.ok) throw new Error(r.status === 401 ? 'Неверный токен' : 'Ошибка GitHub ' + r.status);
+  const file = await r.json();
+  const parsed = JSON.parse(decode(file.content));
+  data = {badges: parsed.badges || [], notes: parsed.notes || {}}; sha = file.sha;
+}
+
+async function save(change, done) {
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  say('Сохраняю...');
+  try {
+    await load();
+    change();
+    const body = {message: 'Значки GrofGram', content: encode(JSON.stringify(data, null, 2))};
+    if (sha) body.sha = sha;
+    const r = await api({method: 'PUT', body: JSON.stringify(body)});
+    if (!r.ok) throw new Error(r.status === 403 || r.status === 404 ? 'У токена нет права записи (Contents: Read and write)' : 'Ошибка GitHub ' + r.status);
+    sha = (await r.json()).content.sha;
+    say(done);
+  } catch (e) { say(e.message); }
+  render();
+  document.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+
+function render() {
+  $('list').replaceChildren(...data.badges.map(id => {
+    const li = document.createElement('li'), span = document.createElement('span'), del = document.createElement('button');
+    span.textContent = id + (data.notes[id] ? ' · ' + data.notes[id] : '');
+    del.textContent = 'Забрать';
+    del.onclick = () => save(() => { data.badges = data.badges.filter(x => x !== id); delete data.notes[id]; }, 'Значок снят');
+    li.append(span, del);
+    return li;
+  }));
+}
+
+function parseId(text) {
+  let v = text.trim().replace(/^-100(?=\d{9,}$)/, '-');
+  return /^-?\d{4,15}$/.test(v) ? Number(v) : null;
+}
+
+async function login() {
+  token = $('token').value.trim() || store.get();
+  if (!token) return say('Вставь токен');
+  say('Проверяю...');
+  try {
+    await load();
+    store.set(token);
+    $('token').hidden = $('login').hidden = true;
+    $('panel').hidden = false;
+    render();
+    say('');
+  } catch (e) { say(e.message); }
+}
+
+$('login').onclick = login;
+$('logout').onclick = () => { store.set(''); location.reload(); };
+$('add').onclick = () => {
+  const id = parseId($('id').value), note = $('note').value.trim();
+  if (id === null) return say('ID состоит только из цифр (у каналов с минусом)');
+  save(() => {
+    if (!data.badges.includes(id)) data.badges.push(id);
+    if (note) data.notes[id] = note;
+  }, 'Значок выдан. В приложении появится в течение 10-15 минут.');
+  $('id').value = $('note').value = '';
+};
+if (store.get()) login();
+</script>
+</body>
+</html>
