@@ -14,12 +14,17 @@ textarea{min-height:90px;font:15px system-ui,sans-serif;resize:vertical}
 h2{font-size:18px;color:#a98bff;margin-top:28px}
 button{background:#7b4dff;color:#fff;font-weight:600}
 button:disabled{opacity:.5}
+input[type=color]{width:48%;height:48px;padding:4px;background:#272236}
+#sample{text-align:center;font-size:32px;margin:10px 0;overflow-wrap:anywhere}
+label{display:block;color:#aaa5bb;font-size:14px}
+label input[type=checkbox]{width:auto;margin-right:8px}
 li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#201c2e;border-radius:12px;padding:8px 12px;margin:6px 0;word-break:break-all}
 li button{width:auto;flex-shrink:0;white-space:nowrap;padding:8px 12px;background:#4a2536}
 ul{list-style:none;padding:0}
 p{color:#aaa5bb;font-size:14px}
 #status{color:#fff;min-height:20px}
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded&family=Russo+One&family=Comfortaa&family=Lobster&family=Pacifico&family=Caveat&family=Press+Start+2P&family=Rubik+Mono+One&display=swap">
 </head>
 <body>
 <main>
@@ -49,6 +54,28 @@ p{color:#aaa5bb;font-size:14px}
 <textarea id="verify" maxlength="200" placeholder="Проверка: значок перед ником и этот текст под юзом (можно оставить пустым). Пример: Данный аккаунт верифицирован организацией GrofGram." aria-label="Текст проверки"></textarea>
 <button id="add">Выдать значок</button>
 <ul id="list"></ul>
+<h2>Оформление профиля</h2>
+<p>Работает только у тех, кому выдан значок или проверка.</p>
+<input id="code" placeholder="Вставь код GROF-STYLE от пользователя" autocomplete="off">
+<input id="sid" placeholder="ID" autocomplete="off">
+<label><input id="grad" type="checkbox">Градиент на нике</label>
+<input id="c1" type="color" value="#a56bff" aria-label="Первый цвет"> <input id="c2" type="color" value="#3fa9ff" aria-label="Второй цвет">
+<select id="font" aria-label="Шрифт">
+<option value="">Обычный шрифт</option><option value="unbounded">Unbounded</option><option value="russo">Russo One</option><option value="comfortaa">Comfortaa</option><option value="lobster">Lobster</option><option value="pacifico">Pacifico</option><option value="caveat">Caveat</option><option value="pixel">Пиксельный</option><option value="mono">Rubik Mono</option>
+</select>
+<div id="sample">Милан GrofGram</div>
+<label>Баннер профиля (картинка, необязательно)<input id="banner" type="file" accept="image/*"></label>
+<button id="style">Сохранить оформление</button>
+<button id="nostyle">Убрать оформление</button>
+<h2>Карточка админа</h2>
+<input id="cid" placeholder="ID пользователя" autocomplete="off">
+<input id="ctitle" maxlength="26" value="Маркет-админ" aria-label="Название карточки">
+<input id="ctext" maxlength="40" placeholder="Подпись (например: Проверенный админ маркета)" autocomplete="off">
+<button id="addcard">Выдать карточку</button>
+<ul id="cards"></ul>
+<h2>Лента</h2>
+<input id="feed" placeholder="https://t.me/твоя_группа" autocomplete="off">
+<button id="savefeed">Сохранить ссылку</button>
 <button id="logout">Выйти и забыть токен</button>
 </div>
 <p id="status" role="status"></p>
@@ -62,7 +89,7 @@ const store = {
   get(){ try { return localStorage.getItem('grof_token') || ''; } catch (e) { return ''; } },
   set(v){ try { v ? localStorage.setItem('grof_token', v) : localStorage.removeItem('grof_token'); } catch (e) {} }
 };
-let token = '', badges = {badges: [], types: {}, notes: {}, verify: {}};
+let token = '', badges = {badges: [], types: {}, notes: {}, verify: {}, style: {}, cards: {}, feed: ''};
 
 function api(path, options = {}) {
   return fetch(REPO + path, {...options, cache: 'no-store', headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json'}});
@@ -81,7 +108,7 @@ async function read(name) {
   return {json: JSON.parse(decode(file.content)), sha: file.sha};
 }
 
-const asBadges = j => ({badges: j.badges || [], types: j.types || {}, notes: j.notes || {}, verify: j.verify || {}});
+const asBadges = j => ({badges: j.badges || [], types: j.types || {}, notes: j.notes || {}, verify: j.verify || {}, style: j.style || {}, cards: j.cards || {}, feed: j.feed || ''});
 
 async function load() {
   badges = asBadges((await read('badges.json')).json);
@@ -118,9 +145,13 @@ function item(text, label, action) {
 }
 
 function render() {
+  $('feed').value = badges.feed || 'https://t.me/TapeGrof';
+  $('cards').replaceChildren(...Object.entries(badges.cards).map(([id, card]) => item(
+    id + ' · ★ ' + card.title + (card.text ? ' · ' + card.text : ''), 'Забрать',
+    () => save('badges.json', d => { delete d.cards[id]; }, 'Карточка убрана'))));
   $('list').replaceChildren(...badges.badges.map(id => item(
     id + ' · ' + (NAMES[badges.types[id]] || NAMES.grof) + (badges.notes[id] ? ' · ' + badges.notes[id] : '') + (badges.verify[id] ? ' · ✓ ' + badges.verify[id] : ''), 'Забрать',
-    () => save('badges.json', d => { d.badges = d.badges.filter(x => x !== id); delete d.types[id]; delete d.notes[id]; delete d.verify[id]; }, 'Значок снят'))));
+    () => save('badges.json', d => { d.badges = d.badges.filter(x => x !== id); delete d.types[id]; delete d.notes[id]; delete d.verify[id]; delete d.style[id]; }, 'Значок снят'))));
 }
 
 function parseId(text) {
@@ -155,6 +186,79 @@ $('add').onclick = () => {
     if (verify) d.verify[id] = verify; else delete d.verify[id];
   }, 'Значок выдан. В приложении появится в течение 10-15 минут.').then(ok => { if (ok) $('id').value = $('note').value = $('verify').value = ''; });
 };
+const FAMILY = {unbounded: 'Unbounded', russo: 'Russo One', comfortaa: 'Comfortaa', lobster: 'Lobster', pacifico: 'Pacifico', caveat: 'Caveat', pixel: 'Press Start 2P', mono: 'Rubik Mono One'};
+function sample() {
+  const t = $('sample').style, g = $('grad').checked;
+  t.fontFamily = FAMILY[$('font').value] ? "'" + FAMILY[$('font').value] + "'" : 'inherit';
+  t.background = g ? 'linear-gradient(90deg,' + $('c1').value + ',' + $('c2').value + ')' : 'none';
+  t.webkitBackgroundClip = t.backgroundClip = g ? 'text' : 'border-box';
+  t.color = g ? 'transparent' : '#fff';
+}
+['grad', 'c1', 'c2', 'font'].forEach(id => $(id).oninput = sample);
+
+$('code').oninput = () => {
+  const m = $('code').value.trim().match(/^GROF-STYLE (-?\d{4,15}) (#[0-9a-fA-F]{6}|-) (#[0-9a-fA-F]{6}|-) ([a-z]+|-)$/);
+  if (!m) return;
+  $('sid').value = m[1];
+  $('grad').checked = m[2] !== '-';
+  if (m[2] !== '-') { $('c1').value = m[2].toLowerCase(); $('c2').value = (m[3] === '-' ? m[2] : m[3]).toLowerCase(); }
+  $('font').value = FAMILY[m[4]] ? m[4] : '';
+  sample();
+  say('Код принят. Проверь и нажми «Сохранить оформление».');
+};
+
+async function shrink(file) {
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080; canvas.height = 600;
+  const scale = Math.max(1080 / image.width, 600 / image.height);
+  canvas.getContext('2d').drawImage(image, (1080 - image.width * scale) / 2, (600 - image.height * scale) / 2, image.width * scale, image.height * scale);
+  return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
+}
+
+async function upload(id, file) {
+  const path = '/contents/banners/' + id + '.jpg';
+  const old = await api(path);
+  const body = {message: 'GrofGram: banner', content: await shrink(file)};
+  if (old.ok) body.sha = (await old.json()).sha;
+  const r = await api(path, {method: 'PUT', body: JSON.stringify(body)});
+  if (!r.ok) throw new Error('Баннер не загрузился: ошибка GitHub ' + r.status);
+  return 'banners/' + id + '.jpg?v=' + Date.now();
+}
+
+$('style').onclick = async () => {
+  const id = parseId($('sid').value);
+  if (id === null) return say('Впиши ID');
+  if (!badges.badges.includes(id)) return say('Сначала выдай этому ID значок или проверку');
+  let banner = '';
+  try {
+    const file = $('banner').files[0];
+    if (file) { say('Загружаю баннер...'); banner = await upload(id, file); }
+  } catch (e) { return say(e.message); }
+  const style = $('grad').checked ? {c1: $('c1').value, c2: $('c2').value} : {c1: '', c2: ''};
+  style.font = $('font').value;
+  save('badges.json', d => {
+    style.banner = banner || (d.style[id] && d.style[id].banner) || '';
+    d.style[id] = style;
+  }, 'Оформление сохранено. В приложении появится в течение 10-15 минут.').then(ok => { if (ok) $('banner').value = $('code').value = ''; });
+};
+$('nostyle').onclick = () => {
+  const id = parseId($('sid').value);
+  if (id === null) return say('Впиши ID');
+  save('badges.json', d => { delete d.style[id]; }, 'Оформление убрано');
+};
+$('addcard').onclick = () => {
+  const id = parseId($('cid').value), title = $('ctitle').value.trim(), text = $('ctext').value.trim();
+  if (id === null) return say('Впиши ID');
+  if (!title) return say('Впиши название карточки');
+  save('badges.json', d => { d.cards[id] = {title, text}; }, 'Карточка выдана. В приложении появится в течение 10-15 минут.').then(ok => { if (ok) $('cid').value = $('ctext').value = ''; });
+};
+$('savefeed').onclick = () => {
+  const link = $('feed').value.trim();
+  if (link && !/^https:\/\/t\.me\/[A-Za-z0-9_+\/-]+$/.test(link)) return say('Нужна ссылка вида https://t.me/...');
+  save('badges.json', d => { d.feed = link; }, 'Ссылка сохранена');
+};
+sample();
 if (store.get()) login();
 </script>
 </body>
