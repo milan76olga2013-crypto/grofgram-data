@@ -23,6 +23,7 @@ li button{width:auto;flex-shrink:0;white-space:nowrap;padding:8px 12px;backgroun
 ul{list-style:none;padding:0}
 p{color:#aaa5bb;font-size:14px}
 #status{color:#fff;min-height:20px}
+button.preset{width:auto;display:inline-block;margin:0 2px 6px 0;padding:8px 13px;border-radius:16px;font-size:14px;background:#2a2440}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded&family=Russo+One&family=Comfortaa&family=Lobster&family=Pacifico&family=Caveat&family=Press+Start+2P&family=Rubik+Mono+One&display=swap">
 </head>
@@ -50,6 +51,18 @@ p{color:#aaa5bb;font-size:14px}
 <option value="streamer">Стример</option>
 <option value="blogger">Блогер</option>
 <option value="supporter">Саппортер</option>
+<option value="owner">Владелец</option>
+<option value="admin">Админ</option>
+<option value="vip">VIP</option>
+<option value="og">Старожил</option>
+<option value="donator">Донатер</option>
+<option value="artist">Артист</option>
+<option value="gamer">Геймер</option>
+<option value="coder">Кодер</option>
+<option value="legend">Легенда</option>
+<option value="helper">Помощник</option>
+<option value="media">Медиа</option>
+<option value="top">Топ</option>
 </select>
 <textarea id="verify" maxlength="200" placeholder="Проверка: значок перед ником и этот текст под юзом (можно оставить пустым). Пример: Данный аккаунт верифицирован организацией GrofGram." aria-label="Текст проверки"></textarea>
 <button id="add">Выдать значок</button>
@@ -73,6 +86,13 @@ p{color:#aaa5bb;font-size:14px}
 <input id="ctext" maxlength="40" placeholder="Подпись (например: Проверенный админ маркета)" autocomplete="off">
 <button id="addcard">Выдать карточку</button>
 <ul id="cards"></ul>
+<h2>Метки на профиле</h2>
+<p>Цветные плашки, до 6 штук на человека, до 20 букв каждая.</p>
+<input id="tid" placeholder="ID пользователя" autocomplete="off">
+<input id="ttext" maxlength="140" placeholder="Метки через запятую" autocomplete="off">
+<div><button type="button" class="preset">Топ донатер</button> <button type="button" class="preset">Старожил</button> <button type="button" class="preset">Бета-тестер</button> <button type="button" class="preset">Помощник</button> <button type="button" class="preset">Душа чата</button> <button type="button" class="preset">Легенда</button> </div>
+<button id="addtags">Сохранить метки</button>
+<ul id="tags"></ul>
 <h2>Лента</h2>
 <input id="feed" placeholder="https://t.me/твоя_группа" autocomplete="off">
 <button id="savefeed">Сохранить ссылку</button>
@@ -82,14 +102,14 @@ p{color:#aaa5bb;font-size:14px}
 </main>
 <script>
 const REPO = 'https://api.github.com/repos/milan76olga2013-crypto/grofgram-data';
-const NAMES = {none: 'Без значка', developer: 'Разработчик', grof: 'Команда', verified: 'Проверенный', moderator: 'Модератор', designer: 'Дизайнер', tester: 'Тестер', partner: 'Партнёр', tiktoker: 'ТикТокер', youtuber: 'Ютубер', streamer: 'Стример', blogger: 'Блогер', supporter: 'Саппортер'};
+const NAMES = {none: 'Без значка', developer: 'Разработчик', grof: 'Команда', verified: 'Проверенный', moderator: 'Модератор', designer: 'Дизайнер', tester: 'Тестер', partner: 'Партнёр', tiktoker: 'ТикТокер', youtuber: 'Ютубер', streamer: 'Стример', blogger: 'Блогер', supporter: 'Саппортер', owner: 'Владелец', admin: 'Админ', vip: 'VIP', og: 'Старожил', donator: 'Донатер', artist: 'Артист', gamer: 'Геймер', coder: 'Кодер', legend: 'Легенда', helper: 'Помощник', media: 'Медиа', top: 'Топ'};
 const $ = id => document.getElementById(id);
 const say = text => $('status').textContent = text;
 const store = {
   get(){ try { return localStorage.getItem('grof_token') || ''; } catch (e) { return ''; } },
   set(v){ try { v ? localStorage.setItem('grof_token', v) : localStorage.removeItem('grof_token'); } catch (e) {} }
 };
-let token = '', badges = {badges: [], types: {}, notes: {}, verify: {}, style: {}, cards: {}, feed: ''};
+let token = '', badges = {badges: [], types: {}, notes: {}, verify: {}, style: {}, cards: {}, tags: {}, feed: ''};
 
 function api(path, options = {}) {
   return fetch(REPO + path, {...options, cache: 'no-store', headers: {Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json'}});
@@ -108,7 +128,7 @@ async function read(name) {
   return {json: JSON.parse(decode(file.content)), sha: file.sha};
 }
 
-const asBadges = j => ({badges: j.badges || [], types: j.types || {}, notes: j.notes || {}, verify: j.verify || {}, style: j.style || {}, cards: j.cards || {}, feed: j.feed || ''});
+const asBadges = j => ({badges: j.badges || [], types: j.types || {}, notes: j.notes || {}, verify: j.verify || {}, style: j.style || {}, cards: j.cards || {}, tags: j.tags || {}, feed: j.feed || ''});
 
 async function load() {
   badges = asBadges((await read('badges.json')).json);
@@ -149,6 +169,9 @@ function render() {
   $('cards').replaceChildren(...Object.entries(badges.cards).map(([id, card]) => item(
     id + ' · ★ ' + card.title + (card.text ? ' · ' + card.text : ''), 'Забрать',
     () => save('badges.json', d => { delete d.cards[id]; }, 'Карточка убрана'))));
+  $('tags').replaceChildren(...Object.entries(badges.tags).map(([id, tags]) => item(
+    id + ' · ' + tags.join(', '), 'Убрать',
+    () => save('badges.json', d => { delete d.tags[id]; }, 'Метки убраны'))));
   $('list').replaceChildren(...badges.badges.map(id => item(
     id + ' · ' + (NAMES[badges.types[id]] || NAMES.grof) + (badges.notes[id] ? ' · ' + badges.notes[id] : '') + (badges.verify[id] ? ' · ✓ ' + badges.verify[id] : ''), 'Забрать',
     () => save('badges.json', d => { d.badges = d.badges.filter(x => x !== id); delete d.types[id]; delete d.notes[id]; delete d.verify[id]; delete d.style[id]; }, 'Значок снят'))));
@@ -252,6 +275,17 @@ $('addcard').onclick = () => {
   if (id === null) return say('Впиши ID');
   if (!title) return say('Впиши название карточки');
   save('badges.json', d => { d.cards[id] = {title, text}; }, 'Карточка выдана. В приложении появится в течение 10-15 минут.').then(ok => { if (ok) $('cid').value = $('ctext').value = ''; });
+};
+document.querySelectorAll('.preset').forEach(b => b.onclick = () => {
+  const list = $('ttext').value.split(',').map(x => x.trim()).filter(Boolean);
+  if (!list.includes(b.textContent)) list.push(b.textContent);
+  $('ttext').value = list.join(', ');
+});
+$('addtags').onclick = () => {
+  const id = parseId($('tid').value), tags = $('ttext').value.split(',').map(x => x.trim().slice(0, 20)).filter(Boolean).slice(0, 6);
+  if (id === null) return say('Впиши ID');
+  if (!tags.length) return say('Впиши хотя бы одну метку');
+  save('badges.json', d => { d.tags[id] = tags; }, 'Метки сохранены. В приложении появятся в течение 10-15 минут.').then(ok => { if (ok) $('tid').value = $('ttext').value = ''; });
 };
 $('savefeed').onclick = () => {
   const link = $('feed').value.trim();
