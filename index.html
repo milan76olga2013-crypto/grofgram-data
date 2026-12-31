@@ -93,9 +93,7 @@ button.preset{width:auto;display:inline-block;margin:0 2px 6px 0;padding:8px 13p
 <div><button type="button" class="preset">Топ донатер</button> <button type="button" class="preset">Старожил</button> <button type="button" class="preset">Бета-тестер</button> <button type="button" class="preset">Помощник</button> <button type="button" class="preset">Душа чата</button> <button type="button" class="preset">Легенда</button> </div>
 <button id="addtags">Сохранить метки</button>
 <ul id="tags"></ul>
-<h2>Лента</h2>
-<input id="feed" placeholder="https://t.me/твоя_группа" autocomplete="off">
-<button id="savefeed">Сохранить ссылку</button>
+
 <button id="logout">Выйти и забыть токен</button>
 </div>
 <p id="status" role="status"></p>
@@ -165,7 +163,6 @@ function item(text, label, action) {
 }
 
 function render() {
-  $('feed').value = badges.feed || 'https://t.me/TapeGrof';
   $('cards').replaceChildren(...Object.entries(badges.cards).map(([id, card]) => item(
     id + ' · ★ ' + card.title + (card.text ? ' · ' + card.text : ''), 'Забрать',
     () => save('badges.json', d => { delete d.cards[id]; }, 'Карточка убрана'))));
@@ -286,11 +283,6 @@ $('addtags').onclick = () => {
   if (id === null) return say('Впиши ID');
   if (!tags.length) return say('Впиши хотя бы одну метку');
   save('badges.json', d => { d.tags[id] = tags; }, 'Метки сохранены. В приложении появятся в течение 10-15 минут.').then(ok => { if (ok) $('tid').value = $('ttext').value = ''; });
-};
-$('savefeed').onclick = () => {
-  const link = $('feed').value.trim();
-  if (link && !/^https:\/\/t\.me\/[A-Za-z0-9_+\/-]+$/.test(link)) return say('Нужна ссылка вида https://t.me/...');
-  save('badges.json', d => { d.feed = link; }, 'Ссылка сохранена');
 };
 sample();
 if (store.get()) login();
